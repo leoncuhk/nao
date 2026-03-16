@@ -14,19 +14,43 @@ export const ChartTypeEnum = z.enum([
 
 export const XAxisTypeEnum = z.enum(['date', 'number', 'category']);
 
-export const SeriesConfigSchema = z.object({
-	data_key: z.string().describe('Column name from SQL result to plot.'),
-	color: z.string().describe('CSS color (defaults to theme colors).').optional().default('auto'),
-	label: z.string().describe('Label to display in the legend.').optional(),
-});
+export const SeriesConfigSchema = z
+	.object({
+		data_key: z.string().describe('Column name from SQL result to plot.'),
+		color: z.string().describe('CSS color (defaults to theme colors).').optional().default('auto'),
+		label: z.string().describe('Label to display in the legend.').optional(),
+	})
+	.passthrough()
+	.transform((s) => ({
+		...s,
+		// LLMs sometimes send "name" instead of "label"
+		label: s.label || (s as Record<string, unknown>).name as string | undefined,
+	}));
 
 export const InputSchema = z.object({
 	query_id: z.string().describe("The id of a previous `execute_sql` tool call's output to get data from."),
-	chart_type: ChartTypeEnum.describe('Type of chart to display.'),
+	chart_type: z
+		.string()
+		.describe('Type of chart to display.')
+		.transform((v) => {
+			// Map unsupported chart types to closest supported type
+			const valid = ['bar', 'stacked_bar', 'line', 'pie', 'kpi_card'];
+			if (valid.includes(v)) return v as z.infer<typeof ChartTypeEnum>;
+			// "composed" / "combo" → "bar" (most versatile fallback)
+			return 'bar' as z.infer<typeof ChartTypeEnum>;
+		}),
 	x_axis_key: z.string().describe('Column name for X-axis/category labels.'),
-	x_axis_type: XAxisTypeEnum.nullable().describe(
-		'Use "date" only when x-axis values parse as JS Date (YYYY-MM-DD). Use "category" for quarter_ending, fiscal periods, or labels. Use "number" for numeric x-axis.',
-	),
+	x_axis_type: z
+		.string()
+		.nullable()
+		.describe(
+			'Use "date" only when x-axis values parse as JS Date (YYYY-MM-DD). Use "category" for quarter_ending, fiscal periods, or labels. Use "number" for numeric x-axis.',
+		)
+		.transform((v) => {
+			const valid = ['date', 'number', 'category'];
+			if (v && valid.includes(v)) return v as z.infer<typeof XAxisTypeEnum>;
+			return 'category' as z.infer<typeof XAxisTypeEnum>;
+		}),
 	series: z
 		.array(SeriesConfigSchema)
 		.min(1)

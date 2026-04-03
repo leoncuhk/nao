@@ -1,7 +1,8 @@
-import { generateText, ModelMessage, Output } from 'ai';
+import { generateText, ModelMessage } from 'ai';
 import { z } from 'zod/v4';
 
 import type { UIMessage } from '../types/chat';
+import { extractJSON } from '../utils/json-extract';
 import { AgentRunResult, AgentService, ModelSelection } from './agent';
 
 type VerificationData = Record<string, string | number | boolean | null>[] | null;
@@ -55,13 +56,17 @@ export class TestAgentService extends AgentService {
 		];
 
 		const schema = TestAgentService._buildVerificationSchema(expectedColumns);
-		const result = await generateText({
+		const { text: rawText } = await generateText({
 			...modelConfig,
-			output: Output.object({ schema }),
-			messages,
+			messages: [
+				...messages,
+				{ role: 'user', content: 'Respond with a JSON object matching this schema: {"data": [{"col1": "val1", ...}, ...] or null}' },
+			],
 		});
 
-		return { data: result.output.data ?? null };
+		const parsed = extractJSON(rawText);
+		const validated = schema.safeParse(parsed);
+		return { data: validated.success ? (validated.data.data ?? null) : null };
 	}
 
 	private static _buildUserMessage(text: string): UIMessage {

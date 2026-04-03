@@ -1,6 +1,5 @@
-import { generateText, Output } from 'ai';
+import { generateText } from 'ai';
 import { CronExpressionParser } from 'cron-parser';
-import { z } from 'zod';
 
 import { LiveStoryRefreshPrompt } from '../components/ai/live-story-refresh-prompt';
 import { env } from '../env';
@@ -10,6 +9,7 @@ import * as projectQueries from '../queries/project.queries';
 import * as llmConfigQueries from '../queries/project-llm-config.queries';
 import { collectQueryData } from '../queries/shared-story.queries';
 import * as storyQueries from '../queries/story.queries';
+import { extractJSON } from '../utils/json-extract';
 import { getDefaultModelId, resolveProviderModel } from '../utils/llm';
 import { MAX_OUTPUT_TOKENS } from './agent';
 const MAX_RENDERED_ROWS = 60;
@@ -176,19 +176,18 @@ async function generateDynamicStoryCode(
 		const querySummaries = buildQueryDataSummary(queryData);
 		const systemPrompt = renderToMarkdown(LiveStoryRefreshPrompt({ title, originalCode, querySummaries }));
 
-		const { output } = await generateText({
+		const { text: rawText } = await generateText({
 			...model,
-			system: systemPrompt,
+			system: systemPrompt + '\n\nRespond with a JSON object: {"code": "<the updated story code>"}',
 			messages: [{ role: 'user', content: 'Refresh the story narrative with the latest query results.' }],
-			output: Output.object({
-				schema: z.object({
-					code: z.string().min(1),
-				}),
-			}),
 			maxOutputTokens: MAX_OUTPUT_TOKENS,
 		});
 
-		const candidate = stripCodeFence(output.code.trim());
+		const parsed = extractJSON<{ code?: string }>(rawText);
+		if (!parsed?.code) {
+			return null;
+		}
+		const candidate = stripCodeFence(parsed.code.trim());
 		if (!candidate || !preservesStoryStructure(originalCode, candidate)) {
 			return null;
 		}

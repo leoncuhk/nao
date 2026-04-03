@@ -35,7 +35,8 @@ export const DisplayChartToolCall = ({
 	const { chatId } = useParams({ strict: false });
 	const queryClient = useQueryClient();
 	const { open: openSidePanel, currentStoryId, isVisible } = useSidePanel();
-	const config = state !== 'input-streaming' ? input : undefined;
+	const isError = state === 'output-error';
+	const config = state !== 'input-streaming' && !isError ? input : undefined;
 	const [dataRange, setDataRange] = useState<DateRange>('all');
 	const storyIds = useMemo(() => findStoryIds(messages), [messages]);
 	const normalSize = useMemo(() => (document.querySelector('[data-selection-container]') ? true : false), []);
@@ -100,10 +101,10 @@ export const DisplayChartToolCall = ({
 		return filterByDateRange(sorted, config.x_axis_key, dataRange);
 	}, [sourceData?.data, config, dataRange]);
 
-	if (output && output.error) {
+	if ((output && output.error) || isError) {
 		return (
 			<ToolCallWrapper defaultExpanded title='Could not display the chart'>
-				<div className='p-4 text-red-400 text-sm'>{output.error}</div>
+				<div className='p-4 text-red-400 text-sm'>{output?.error || 'Chart input validation failed. Please try again.'}</div>
 			</ToolCallWrapper>
 		);
 	}

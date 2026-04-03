@@ -1,5 +1,5 @@
 import { createAmazonBedrock } from '@ai-sdk/amazon-bedrock';
-import { type AnthropicProviderOptions, createAnthropic } from '@ai-sdk/anthropic';
+import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { createVertex } from '@ai-sdk/google-vertex';
 import { createVertexAnthropic } from '@ai-sdk/google-vertex/anthropic';
@@ -28,32 +28,7 @@ export const LLM_PROVIDERS: LlmProvidersType = {
 	anthropic: {
 		...PROVIDER_META.anthropic,
 		create: (settings, modelId) => createAnthropic(settings).chat(modelId),
-		defaultOptions: {
-			disableParallelToolUse: false,
-			contextManagement: {
-				edits: [
-					{
-						type: 'clear_tool_uses_20250919',
-						trigger: {
-							type: 'input_tokens',
-							value: 180_000,
-						},
-						clearToolInputs: false,
-						excludeTools: [
-							'display_chart',
-							'execute_python',
-							'execute_sql',
-							'execute_sandboxed_code',
-							'grep',
-							'list',
-							'read',
-							'search',
-							'story',
-						],
-					},
-				],
-			},
-		} satisfies AnthropicProviderOptions,
+		defaultOptions: {},
 	},
 	openai: {
 		...PROVIDER_META.openai,

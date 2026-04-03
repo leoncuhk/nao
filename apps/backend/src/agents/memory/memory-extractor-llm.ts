@@ -1,4 +1,4 @@
-import { generateText, ModelMessage, Output } from 'ai';
+import { generateText, ModelMessage } from 'ai';
 
 import { renderMemoryExtractionUserMessage } from '../../components/ai';
 import { MEMORY_EXTRACTION_SYSTEM_PROMPT } from '../../components/ai/memory-system-prompt';
@@ -8,6 +8,7 @@ import type { ExtractorLLMOutput } from '../../types/memory';
 import { ExtractorOutputSchema } from '../../types/memory';
 import { convertToTokenUsage, findLastUserMessage, getLastUserMessageText, joinAllTextParts } from '../../utils/ai';
 import { debugMemory } from '../../utils/debug';
+import { extractJSON } from '../../utils/json-extract';
 import { truncateMiddle } from '../../utils/utils';
 import { type ProviderModelResult } from '../providers';
 
@@ -37,16 +38,29 @@ export class MemoryExtractorLLM {
 
 		debugMemory('modelMessages', modelMessages);
 
-		const { output, usage } = await generateText({
+		const { text: rawText, usage } = await generateText({
 			...this.model,
-			output: Output.object({ schema: ExtractorOutputSchema }),
 			messages: modelMessages,
 			maxOutputTokens: 4000,
 		});
 
-		debugMemory('output', output);
+		debugMemory('rawText', rawText);
 
-		return { output, usage: convertToTokenUsage(usage) };
+		const json = extractJSON(rawText);
+		if (!json) {
+			debugMemory('extractJSON failed', rawText);
+			return undefined;
+		}
+
+		const parsed = ExtractorOutputSchema.safeParse(json);
+		if (!parsed.success) {
+			debugMemory('schema validation failed', parsed.error);
+			return undefined;
+		}
+
+		debugMemory('output', parsed.data);
+
+		return { output: parsed.data, usage: convertToTokenUsage(usage) };
 	}
 
 	private _buildModelMessages(memories: DBMemory[], uiMessages: UIMessage[]): ModelMessage[] {

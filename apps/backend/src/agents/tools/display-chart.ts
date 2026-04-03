@@ -4,7 +4,8 @@ import { tool } from 'ai';
 import { DisplayChartOutput, renderToModelOutput } from '../../components/tool-outputs';
 
 export default tool<displayChart.Input, displayChart.Output>({
-	description: 'Display a chart visualization of the data from a previous `execute_sql` tool call.',
+	description:
+		'Display a chart visualization. REQUIRES a prior `execute_sql` call — the `query_id` must reference an existing execute_sql result. Never call this without executing the SQL query first.',
 	inputSchema: displayChart.InputSchema,
 	outputSchema: displayChart.OutputSchema,
 

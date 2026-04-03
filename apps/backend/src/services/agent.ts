@@ -8,13 +8,11 @@ import {
 	InferUIMessageChunk,
 	isToolUIPart,
 	ModelMessage,
-	Output,
 	pruneMessages,
 	StreamTextResult,
 	ToolLoopAgent,
 	UIMessageStreamWriter,
 } from 'ai';
-import { z } from 'zod';
 
 import { CACHE_1H, CACHE_5M, LLM_PROVIDERS, ProviderModelResult } from '../agents/providers';
 import { getTools } from '../agents/tools';
@@ -43,6 +41,7 @@ import { Provider } from '../types/messaging-provider';
 import { ToolContext } from '../types/tools';
 import { convertToCost, convertToTokenUsage, findLastUserMessage, getLastUserMessageText } from '../utils/ai';
 import { HandlerError } from '../utils/error';
+import { extractJSON } from '../utils/json-extract';
 import {
 	getDefaultModelId,
 	getEnvModelSelections,
@@ -462,24 +461,20 @@ class AgentManager {
 			return;
 		}
 
-		const { output } = await generateText({
+		const { text: rawText } = await generateText({
 			model: modelResult.model,
-			system: 'Generate a short, descriptive title (3-8 words) for this conversation based on the user message. Always generate a title, no matter the input. Only capitalize the first letter of the title and nouns.',
+			system: 'Generate a short, descriptive title (3-8 words) for this conversation based on the user message. Always generate a title, no matter the input. Only capitalize the first letter of the title and nouns. Respond with a JSON object: {"title": "..."}',
 			messages: [
 				{
 					role: 'user',
 					content: userMessageText,
 				},
 			],
-			output: Output.object({
-				schema: z.object({
-					title: z.string().describe('A short, descriptive conversation title (3-8 words)'),
-				}),
-			}),
 			maxOutputTokens: 60,
+			maxRetries: 1,
 		});
 
-		const title = output?.title.trim();
+		const title = this._extractTitle(rawText);
 		if (!title) {
 			return;
 		}
@@ -507,6 +502,19 @@ class AgentManager {
 			void error;
 			return undefined;
 		}
+	}
+
+	private _extractTitle(rawText: string): string | null {
+		const parsed = extractJSON<{ title?: string }>(rawText);
+		if (parsed?.title && typeof parsed.title === 'string') {
+			return parsed.title.trim();
+		}
+		// Fallback: use raw text as title (LLM returned plain text)
+		const trimmed = rawText.trim().replace(/^["']|["']$/g, '');
+		if (trimmed.length > 0 && trimmed.length <= 100) {
+			return trimmed;
+		}
+		return null;
 	}
 
 	async generate(uiMessages: UIMessage[]): Promise<AgentRunResult> {

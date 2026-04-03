@@ -1,9 +1,9 @@
-import { generateText, Output } from 'ai';
+import { generateText } from 'ai';
 import { CronExpressionParser } from 'cron-parser';
-import { z } from 'zod';
 
 import { LLM_PROVIDERS, type ProviderModelResult } from '../agents/providers';
 import * as llmConfigQueries from '../queries/project-llm-config.queries';
+import { extractJSON } from '../utils/json-extract';
 import { resolveProviderModel } from '../utils/llm';
 
 export async function naturalLanguageToCron(projectId: string, text: string): Promise<string | null> {
@@ -13,7 +13,7 @@ export async function naturalLanguageToCron(projectId: string, text: string): Pr
 	}
 
 	try {
-		const { output } = await generateText({
+		const { text: rawText } = await generateText({
 			model: modelConfig.model,
 			system: [
 				"Convert the user's natural language schedule description into a standard 5-field cron expression (minute hour day-of-month month day-of-week).",
@@ -25,18 +25,14 @@ export async function naturalLanguageToCron(projectId: string, text: string): Pr
 				'  "first of every month" → "0 0 1 * *"',
 				'  "weekdays at 6pm" → "0 18 * * 1-5"',
 				'  "every 15 minutes during business hours" → "*/15 9-17 * * 1-5"',
-				'Only output the cron expression, nothing else.',
+				'Respond with a JSON object: {"cron": "<expression>"}',
 			].join('\n'),
 			messages: [{ role: 'user', content: text }],
-			output: Output.object({
-				schema: z.object({
-					cron: z.string().describe('The 5-field cron expression'),
-				}),
-			}),
 			maxOutputTokens: 60,
 		});
 
-		const cron = output?.cron?.trim();
+		const parsed = extractJSON<{ cron?: string }>(rawText);
+		const cron = parsed?.cron?.trim();
 		if (!cron) {
 			return null;
 		}

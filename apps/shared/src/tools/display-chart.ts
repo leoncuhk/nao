@@ -16,16 +16,20 @@ export const XAxisTypeEnum = z.enum(['date', 'number', 'category']);
 
 export const SeriesConfigSchema = z
 	.object({
-		data_key: z.string().describe('Column name from SQL result to plot.'),
+		data_key: z.string().describe('Column name from SQL result to plot.').optional(),
 		color: z.string().describe('CSS color (defaults to theme colors).').optional().default('auto'),
 		label: z.string().describe('Label to display in the legend.').optional(),
 	})
 	.passthrough()
-	.transform((s) => ({
-		...s,
+	.transform((s): { data_key: string; color: string; label?: string } => {
+		const raw = s as Record<string, unknown>;
+		// LLMs sometimes send "column" or "key" instead of "data_key"
+		const dataKey = s.data_key || (raw.column as string) || (raw.key as string) || '';
 		// LLMs sometimes send "name" instead of "label"
-		label: s.label || (s as Record<string, unknown>).name as string | undefined,
-	}));
+		const label = s.label || (raw.name as string | undefined);
+		return { data_key: dataKey, color: s.color, ...(label ? { label } : {}) };
+	})
+	.refine((s) => s.data_key !== '', { message: 'data_key (or column) is required' });
 
 export const InputSchema = z.object({
 	query_id: z.string().describe("The id of a previous `execute_sql` tool call's output to get data from."),
@@ -35,7 +39,9 @@ export const InputSchema = z.object({
 		.transform((v) => {
 			// Map unsupported chart types to closest supported type
 			const valid = ['bar', 'stacked_bar', 'line', 'pie', 'kpi_card'];
-			if (valid.includes(v)) return v as z.infer<typeof ChartTypeEnum>;
+			if (valid.includes(v)) {
+				return v as z.infer<typeof ChartTypeEnum>;
+			}
 			// "composed" / "combo" → "bar" (most versatile fallback)
 			return 'bar' as z.infer<typeof ChartTypeEnum>;
 		}),
@@ -48,7 +54,9 @@ export const InputSchema = z.object({
 		)
 		.transform((v) => {
 			const valid = ['date', 'number', 'category'];
-			if (v && valid.includes(v)) return v as z.infer<typeof XAxisTypeEnum>;
+			if (v && valid.includes(v)) {
+				return v as z.infer<typeof XAxisTypeEnum>;
+			}
 			return 'category' as z.infer<typeof XAxisTypeEnum>;
 		}),
 	series: z

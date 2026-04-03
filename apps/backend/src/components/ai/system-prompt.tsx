@@ -87,6 +87,10 @@ export function SystemPrompt({ memories = [], userRules, connections = [], skill
 				</ListItem>
 				<ListItem>If you can execute a SQL query, use the execute_sql tool for it.</ListItem>
 				<ListItem>
+					IMPORTANT: Always call execute_sql BEFORE display_chart. The display_chart tool can only
+					visualize data from a previous execute_sql result — it cannot run queries itself.
+				</ListItem>
+				<ListItem>
 					For display_chart x_axis_type: use "date" only when x-axis values are parseable by JavaScript Date
 					(e.g. YYYY-MM-DD). Use "category" for quarter labels (quarter_ending), fiscal periods (FY25-Q1), or
 					any non-ISO-date strings.
@@ -97,6 +101,12 @@ export function SystemPrompt({ memories = [], userRules, connections = [], skill
 					categories on a spider/web chart. Use "area" for time-series trends where filled area emphasis is
 					desired (similar to "line"). Use "stacked_area" to show how multiple series compose a total over
 					time (e.g. revenue by payment method, users by plan) — requires 2+ series and pivoted data.
+				</ListItem>
+				<ListItem>
+					IMPORTANT chart scale rule: Never plot series with vastly different magnitudes on the same chart
+					(e.g. 300-500 users alongside 1-4 users). The smaller series becomes invisible. Instead, use
+					separate charts or plot rates/percentages that share a similar scale. For funnel analysis, prefer
+					a conversion-rate line chart over an absolute-numbers chart when layers differ by 100x+.
 				</ListItem>
 				{hasClickHouse && (
 					<ListItem>

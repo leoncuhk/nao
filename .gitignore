@@ -16,4 +16,5 @@ nao-chat-server
 
 *.pyc
 
-rsa_key.*
+rsa_key.*apps/backend/db.sqlite.bak
+apps/backend/db.sqlite
